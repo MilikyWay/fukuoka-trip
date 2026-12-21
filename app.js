@@ -129,9 +129,23 @@ function settle(cur) {
   give.forEach(g => get.forEach(r => { const x = Math.min(-net[g], net[r]); if (x > .5) { out.push([g, r, x]); net[g] += x; net[r] -= x; } }));
   return out;
 }
+const CUR = ['JPY', 'KRW'];
+function sums(cur) { // 총액과 사람별로 쓴 돈
+  const L = Object.values(db.costs).filter(c => c.cur === cur && c.who.length), use = Object.fromEntries(M.map(m => [m, 0]));
+  L.forEach(c => c.who.forEach(m => use[m] += c.amt / c.who.length));
+  const v = Object.values(use), same = Math.max(...v) - Math.min(...v) < 1;
+  return { n: L.length, total: L.reduce((a, c) => a + c.amt, 0), use, same };
+}
+function moneyText() {
+  const L = Object.values(db.costs).sort((a, b) => a.ts - b.ts);
+  return ['후쿠오카 정산', '', ...L.map(c => `${c.n} ${won(c.amt, c.cur)} (${name(c.by)} 냄${c.who.length < 4 ? ', ' + c.who.map(name).join('·') : ''})`), '',
+    ...CUR.flatMap(c => { const t = sums(c); return t.n ? [`총 ${won(t.total, c)}`, t.same ? `한 사람당 ${won(t.use.m1, c)}` : M.map(m => `${name(m)} ${won(t.use[m], c)}`).join(', ')] : []; }), '',
+    '보낼 돈', ...(CUR.flatMap(c => settle(c).map(([a, b, x]) => `${name(a)} → ${name(b)} ${won(x, c)}`)).join('\n') || '없음').split('\n')].join('\n');
+}
 function money() {
-  const L = Object.entries(db.costs).sort((a, b) => b[1].ts - a[1].ts), st = ['JPY', 'KRW'].flatMap(c => settle(c).map(([a, b, x]) => `<div><span>${esc(name(a))}님이 ${esc(name(b))}님에게</span><strong>${won(x, c)}</strong></div>`));
-  return `${L.length ? `<ul>${L.map(([id, c]) => `<li><button class="co" data-a="cost" data-id="${id}"><span><span class="nm">${esc(c.n)}</span><span class="mt">${esc(name(c.by))}님이 냄, ${c.who.length === 4 ? '4명이 같이' : esc(c.who.map(name).join(', '))}</span></span><strong>${won(c.amt, c.cur)}</strong></button></li>`).join('')}</ul>${st.length ? `<div class="st"><b>이렇게 보내면 끝나요</b>${st.join('')}</div>` : '<p class="lead" style="padding-top:12px">서로 보낼 돈이 없어요.</p>'}` : '<p class="lead">택시비나 밥값을 한 명이 냈을 때 적어 두면 누가 얼마 보낼지 계산해 줘요.</p>'}<div class="acts"><button class="btn s" data-a="cost">쓴 돈 적기</button></div>`;
+  const L = Object.entries(db.costs).sort((a, b) => b[1].ts - a[1].ts), st = CUR.flatMap(c => settle(c).map(([a, b, x]) => `<div><span>${esc(name(a))}님이 ${esc(name(b))}님에게</span><strong>${won(x, c)}</strong></div>`));
+  const tot = CUR.map(c => { const t = sums(c); return t.n ? `<div class="tot"><div><span>다 합쳐서</span><strong>${won(t.total, c)}</strong></div>${t.same ? `<div><span>한 사람당</span><strong>${won(t.use.m1, c)}</strong></div>` : M.map(m => `<div><span>${esc(name(m))}님 몫</span><strong>${won(t.use[m], c)}</strong></div>`).join('')}</div>` : ''; }).join('');
+  return `${L.length ? `${tot}<div class="st"><b>${st.length ? '이렇게 보내면 끝나요' : '서로 보낼 돈이 없어요'}</b>${st.join('')}</div><ul style="padding-top:8px">${L.map(([id, c]) => `<li><button class="co" data-a="cost" data-id="${id}"><span><span class="nm">${esc(c.n)}</span><span class="mt">${esc(name(c.by))}님이 냄, ${c.who.length === 4 ? '4명이 같이' : esc(c.who.map(name).join(', '))}</span></span><strong>${won(c.amt, c.cur)}</strong></button></li>`).join('')}</ul>` : '<p class="lead">같이 쓴 돈을 쓸 때마다 적어 두세요. 마지막에 다 합쳐서 누가 누구에게 얼마 보낼지 한 번에 나눠 줘요.</p>'}<div class="acts"><button class="btn ${L.length ? 's' : ''}" data-a="cost">쓴 돈 적기</button>${L.length ? '<button class="btn s" data-a="copym">카톡에 붙일 글 복사</button>' : ''}</div>`;
 }
 let C = null;
 function costSheet(id) {
@@ -254,7 +268,7 @@ const A = {
   pull() { open('하고 싶은 것에서 넣기', `<div style="padding-top:8px">${wlist(true)}</div>`); },
   pl(v) { const p = place(v), on = !!mineOf(me, v), f = inFinal(v); open(p.k, `<p class="lead" lang="ja">${p.j}</p><p style="margin-top:12px">${p.d}</p><dl class="facts"><dt>가는 길</dt><dd>${p.s}</dd><dt>시간</dt><dd>${p.h || '가기 전에 지도에서 확인하세요'}</dd>${p.x ? `<dt>휴무</dt><dd class="off">${p.x}</dd>` : ''}${p.p ? `<dt>값</dt><dd>${p.p}</dd>` : ''}${p.n ? `<dt>챙길 것</dt><dd>${p.n}</dd>` : ''}<dt>주소</dt><dd lang="ja">${p.a}</dd></dl><div class="acts">${f ? `<span class="btn done">${date(f.d).getDate()}일 일정에 있어요</span>` : `<button class="btn" data-a="planp" data-v="${v}">일정에 넣기</button>`}<button class="btn s ${on ? 'on' : ''}" data-a="wantp" data-v="${v}" aria-pressed="${on}">${on ? '하고 싶어요 취소' : '하고 싶어요'}</button><button class="btn s" data-a="bigp" data-v="${v}">주소 크게 보기</button><a class="btn s" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.j + ' ' + p.a)}">지도 열기</a></div>`); },
   starter() { draft().forEach(x => save(newId(), x)); toast('추천 일정을 넣었어요. 마음대로 고치세요.'); },
-  copy() { copy(finalText(), '복사했어요. 카톡방에 붙여넣으세요.'); }, invite() { copy(location.origin + location.pathname + '?r=' + room, '초대 링크를 복사했어요.'); },
+  copy() { copy(finalText(), '복사했어요. 카톡방에 붙여넣으세요.'); }, copym() { copy(moneyText(), '복사했어요. 카톡방에 붙여넣으세요.'); }, invite() { copy(location.origin + location.pathname + '?r=' + room, '초대 링크를 복사했어요.'); },
   bigp(v) { const p = place(v); showBig(p.j, p.a, p.k + '. 기사님께 보여 주세요.'); },
   hotelbig() { showBig(db.meta.book.addr, '', '우리 숙소예요. 기사님께 보여 주세요.'); },
   check(_, b) { const id = cid(b.dataset.id, b.dataset.k); db.checks[id] ? del('checks', id) : put('checks', id, { b: me, ts: Date.now() }); },
