@@ -151,7 +151,13 @@ let C = null;
 function costSheet(id) {
   const c = db.costs[id] || { n: '', amt: '', cur: 'JPY', by: me, who: [...M] }; C = { id, cur: c.cur, by: c.by, who: [...c.who] };
   const people = (k, on) => `<div class="chips wrap">${M.map(m => `<button type="button" data-a="cp" data-n="${k}" data-v="${m}" aria-pressed="${on(m)}">${esc(name(m))}</button>`).join('')}</div>`;
-  open(id ? '쓴 돈 고치기' : '쓴 돈 적기', `<form data-f="cost"><label for="c-n">어디에 썼나요?</label><input id="c-n" maxlength="40" required value="${esc(c.n)}" placeholder="예: 공항 택시" autocomplete="off"><label for="c-a">얼마예요?</label><div class="add"><input id="c-a" inputmode="numeric" required value="${c.amt}" placeholder="0" autocomplete="off"><div class="chips wrap" style="align-items:center">${[['JPY', '엔'], ['KRW', '원']].map(([k, t]) => `<button type="button" data-a="cp" data-n="cur" data-v="${k}" aria-pressed="${c.cur === k}">${t}</button>`).join('')}</div></div><p class="lb">누가 냈나요?</p>${people('by', m => m === c.by)}<p class="lb">누구 돈으로 나눌까요?</p>${people('who', m => c.who.includes(m))}<div id="c-w"></div><div class="acts"><button class="btn">저장</button>${id ? `<button type="button" class="btn x" data-a="rmcost" data-id="${id}">지우기</button>` : ''}</div></form>`);
+  open(id ? '쓴 돈 고치기' : '쓴 돈 적기', `<form data-f="cost"><label for="c-n">어디에 썼나요?</label><input id="c-n" maxlength="40" required value="${esc(c.n)}" placeholder="예: 공항 택시" autocomplete="off"><label for="c-a">얼마예요?</label><div class="add"><input id="c-a" inputmode="numeric" required value="${c.amt}" placeholder="0" autocomplete="off"><div class="chips wrap" style="align-items:center">${[['JPY', '엔'], ['KRW', '원']].map(([k, t]) => `<button type="button" data-a="cp" data-n="cur" data-v="${k}" aria-pressed="${c.cur === k}">${t}</button>`).join('')}</div></div><p class="lb">누가 냈나요?</p>${people('by', m => m === c.by)}<p class="lb">엔빵할 사람 (낸 사람도 포함)</p>${people('who', m => c.who.includes(m))}<p class="lead" id="c-e" style="margin-top:12px" aria-live="polite"></p><div id="c-w"></div><div class="acts"><button class="btn">저장</button>${id ? `<button type="button" class="btn x" data-a="rmcost" data-id="${id}">지우기</button>` : ''}</div></form>`);
+  each();
+}
+function each() { // 저장하기 전에 한 사람당 얼마인지 보여주기
+  const e = $('#c-e'), amt = +($('#c-a')?.value || '').replace(/[^\d]/g, ''); if (!e) return;
+  const x = amt / C.who.length, send = C.who.filter(m => m !== C.by);
+  e.textContent = !amt || !C.who.length ? '' : `한 사람당 ${won(x, C.cur)}. ${send.length ? `${send.map(name).join(', ')}님이 ${name(C.by)}님에게 보내요.` : '보낼 사람이 없어요.'}`;
 }
 
 /* 일본어 외우기: 외우면 1일, 3일, 7일 뒤에 다시 물어봐요 */
@@ -274,7 +280,7 @@ const A = {
   check(_, b) { const id = cid(b.dataset.id, b.dataset.k); db.checks[id] ? del('checks', id) : put('checks', id, { b: me, ts: Date.now() }); },
   rmtodo(_, b) { drop('todos', b.dataset.id, '준비할 것을 지웠어요.'); },
   cost(_, b) { costSheet(b.dataset.id); }, rmcost(_, b) { sheet.close(); drop('costs', b.dataset.id, '쓴 돈을 지웠어요.'); },
-  cp(v, b) { const n = b.dataset.n; if (n === 'who') { C.who = C.who.includes(v) ? C.who.filter(x => x !== v) : M.filter(m => m === v || C.who.includes(m)); b.setAttribute('aria-pressed', C.who.includes(v)); } else { C[n] = v; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); } },
+  cp(v, b) { const n = b.dataset.n; if (n === 'who') { C.who = C.who.includes(v) ? C.who.filter(x => x !== v) : M.filter(m => m === v || C.who.includes(m)); b.setAttribute('aria-pressed', C.who.includes(v)); } else { C[n] = v; b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); } each(); },
   say(v) { const [k, j, r] = TALK[S.talk].l[v]; showBig(j, '', `${k} (${r})`); }, speak,
   show() { S.show = true; retr(); }, trmore() { run = { day: dayNo(), ids: queue().map(x => x.id), n: 0, again: [] }; S.show = false; if (!run.ids.length) toast('지금은 새로 외울 게 없어요.'); retr(); },
   tr(v) { const second = run.n >= run.ids.length, id = second ? run.again.shift() : run.ids[run.n]; if (!second) run.n++; if (v === '1') { const l = second ? 1 : Math.min(3, (K[id]?.l || 0) + 1); K[id] = { l, d: dayNo() + [0, 1, 3, 7][l] }; } else { run.again.push(id); K[id] = { l: 0, d: dayNo() }; } ls.set('fuk.know', K); S.show = false; retr(); },
@@ -287,7 +293,7 @@ const A = {
   redo() { const old = list('final'); old.forEach(x => del('items', x.id)); const ids = draft().map(x => { const id = newId(); save(id, x); return id; }); ls.set('fuk.old', false); render(); toast('새 일정으로 바꿨어요.', '되돌리기', () => { ids.forEach(id => del('items', id)); old.forEach(({ id, ...x }) => put('items', id, x)); ls.set('fuk.old', true); render(); }); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a]?.(b.dataset.v, b); });
-document.addEventListener('input', e => { if (e.target.id === 'q') { S.q = e.target.value; $('#plist').innerHTML = plist(); } if (e.target.id === 'f-t') $('#f-off').innerHTML = warnBox(place(E.x.p), E.x.d, e.target.value); });
+document.addEventListener('input', e => { if (e.target.id === 'q') { S.q = e.target.value; $('#plist').innerHTML = plist(); } if (e.target.id === 'c-a') each(); if (e.target.id === 'f-t') $('#f-off').innerHTML = warnBox(place(E.x.p), E.x.d, e.target.value); });
 document.addEventListener('toggle', e => { const d = e.target.dataset?.d; if (!d) return; S.open = e.target.open ? [...new Set([...S.open, d])] : S.open.filter(x => x !== d); ls.set('fuk.open2', S.open); }, true);
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target.dataset.f, v = id => $('#' + id).value.trim();
