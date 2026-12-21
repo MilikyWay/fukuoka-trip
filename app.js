@@ -122,30 +122,50 @@ function plist() {
 
 /* 정산 */
 const won = (n, c) => Math.round(n).toLocaleString('ko-KR') + (c === 'KRW' ? '원' : '엔');
-function settle(cur) {
+// 환율은 costs/rate에 한 번 정해 두고 4명이 같이 써요 (amt = 100엔이 몇 원인지). 정하면 엔과 원을 합쳐서 원으로 나눠요.
+const costs = () => Object.entries(db.costs).filter(([id]) => id !== 'rate').map(([id, c]) => ({ id, ...c }));
+const rate = () => db.costs.rate?.amt || 0;
+const inWon = c => c.cur === 'KRW' ? c.amt : c.amt * rate() / 100;
+const pool = cur => costs().filter(c => c.who.length && (cur === 'ALL' || c.cur === cur)).map(c => cur === 'ALL' ? { ...c, amt: inWon(c) } : c);
+const units = () => rate() ? ['ALL'] : ['JPY', 'KRW'];
+const money1 = (x, u) => won(x, u === 'ALL' ? 'KRW' : u);
+function settle(u) {
   const net = Object.fromEntries(M.map(m => [m, 0]));
-  Object.values(db.costs).filter(c => c.cur === cur && c.who.length).forEach(c => { net[c.by] += c.amt; c.who.forEach(m => net[m] -= c.amt / c.who.length); });
+  pool(u).forEach(c => { net[c.by] += c.amt; c.who.forEach(m => net[m] -= c.amt / c.who.length); });
   const out = [], get = M.filter(m => net[m] > .5).sort((a, b) => net[b] - net[a]), give = M.filter(m => net[m] < -.5).sort((a, b) => net[a] - net[b]);
-  give.forEach(g => get.forEach(r => { const x = Math.min(-net[g], net[r]); if (x > .5) { out.push([g, r, x]); net[g] += x; net[r] -= x; } }));
+  give.forEach(g => get.forEach(t => { const x = Math.min(-net[g], net[t]); if (x > .5) { out.push([g, t, x]); net[g] += x; net[t] -= x; } }));
   return out;
 }
-const CUR = ['JPY', 'KRW'];
-function sums(cur) { // 총액과 사람별로 쓴 돈
-  const L = Object.values(db.costs).filter(c => c.cur === cur && c.who.length), use = Object.fromEntries(M.map(m => [m, 0]));
+function sums(u) { // 총액과 사람별로 쓴 돈
+  const L = pool(u), use = Object.fromEntries(M.map(m => [m, 0]));
   L.forEach(c => c.who.forEach(m => use[m] += c.amt / c.who.length));
   const v = Object.values(use), same = Math.max(...v) - Math.min(...v) < 1;
   return { n: L.length, total: L.reduce((a, c) => a + c.amt, 0), use, same };
 }
+const mixed = () => { const L = costs().filter(c => c.who.length), y = L.filter(c => c.cur === 'JPY').reduce((a, c) => a + c.amt, 0), w = L.filter(c => c.cur === 'KRW').reduce((a, c) => a + c.amt, 0); return [y && won(y, 'JPY'), w && won(w, 'KRW')].filter(Boolean).join(' + '); };
+const rateText = () => `100엔 = ${won(rate(), 'KRW')}`;
 function moneyText() {
-  const L = Object.values(db.costs).sort((a, b) => a.ts - b.ts);
-  return ['후쿠오카 정산', '', ...L.map(c => `${c.n} ${won(c.amt, c.cur)} (${name(c.by)} 냄${c.who.length < 4 ? ', ' + c.who.map(name).join('·') : ''})`), '',
-    ...CUR.flatMap(c => { const t = sums(c); return t.n ? [`총 ${won(t.total, c)}`, t.same ? `한 사람당 ${won(t.use.m1, c)}` : M.map(m => `${name(m)} ${won(t.use[m], c)}`).join(', ')] : []; }), '',
-    '보낼 돈', ...(CUR.flatMap(c => settle(c).map(([a, b, x]) => `${name(a)} → ${name(b)} ${won(x, c)}`)).join('\n') || '없음').split('\n')].join('\n');
+  const L = costs().sort((a, b) => a.ts - b.ts), U = units();
+  return ['후쿠오카 정산', '', ...L.map(c => `${c.n} ${won(c.amt, c.cur)} (${name(c.by)} 냄${c.who.length < 4 ? ', ' + c.who.map(name).join('·') : ''})`), '', ...(rate() ? [`환율 ${rateText()}`] : []),
+    ...U.flatMap(u => { const t = sums(u); return t.n ? [`총 ${money1(t.total, u)}`, t.same ? `한 사람당 ${money1(t.use.m1, u)}` : M.map(m => `${name(m)} ${money1(t.use[m], u)}`).join(', ')] : []; }), '',
+    '보낼 돈', ...(U.flatMap(u => settle(u).map(([a, b, x]) => `${name(a)} → ${name(b)} ${money1(x, u)}`)).join('\n') || '없음').split('\n')].join('\n');
 }
 function money() {
-  const L = Object.entries(db.costs).sort((a, b) => b[1].ts - a[1].ts), st = CUR.flatMap(c => settle(c).map(([a, b, x]) => `<div><span>${esc(name(a))}님이 ${esc(name(b))}님에게</span><strong>${won(x, c)}</strong></div>`));
-  const tot = CUR.map(c => { const t = sums(c); return t.n ? `<div class="tot"><div><span>다 합쳐서</span><strong>${won(t.total, c)}</strong></div>${t.same ? `<div><span>한 사람당</span><strong>${won(t.use.m1, c)}</strong></div>` : M.map(m => `<div><span>${esc(name(m))}님 몫</span><strong>${won(t.use[m], c)}</strong></div>`).join('')}</div>` : ''; }).join('');
-  return `${L.length ? `${tot}<div class="st"><b>${st.length ? '이렇게 보내면 끝나요' : '서로 보낼 돈이 없어요'}</b>${st.join('')}</div><ul style="padding-top:8px">${L.map(([id, c]) => `<li><button class="co" data-a="cost" data-id="${id}"><span><span class="nm">${esc(c.n)}</span><span class="mt">${esc(name(c.by))}님이 냄, ${c.who.length === 4 ? '4명이 같이' : esc(c.who.map(name).join(', '))}</span></span><strong>${won(c.amt, c.cur)}</strong></button></li>`).join('')}</ul><p class="lead" style="padding-top:10px">적은 걸 누르면 고치거나 지울 수 있어요.</p>` : '<p class="lead">같이 쓴 돈을 쓸 때마다 적어 두세요. 마지막에 다 합쳐서 누가 누구에게 얼마 보낼지 한 번에 나눠 줘요.</p>'}<div class="acts"><button class="btn ${L.length ? 's' : ''}" data-a="cost">쓴 돈 적기</button>${L.length ? '<button class="btn s" data-a="copym">카톡에 붙일 글 복사</button>' : ''}</div>`;
+  const L = costs().sort((a, b) => b.ts - a.ts), U = units(), st = U.flatMap(u => settle(u).map(([a, b, x]) => `<div><span>${esc(name(a))}님이 ${esc(name(b))}님에게</span><strong>${money1(x, u)}</strong></div>`));
+  const tot = U.map(u => { const t = sums(u); return t.n ? `<div class="tot"><div><span>다 합쳐서${u === 'ALL' && costs().some(c => c.cur === 'JPY') ? `<span class="mt">${mixed()}</span>` : ''}</span><strong>${money1(t.total, u)}</strong></div>${t.same ? `<div><span>한 사람당</span><strong>${money1(t.use.m1, u)}</strong></div>` : M.map(m => `<div><span>${esc(name(m))}님 몫</span><strong>${money1(t.use[m], u)}</strong></div>`).join('')}</div>` : ''; }).join('');
+  const rb = `<button class="rt" data-a="rate"><span>${rate() ? `환율 ${rateText()}` : '원으로 합쳐서 나누기'}<small>${rate() ? '4명 모두 이 환율로 계산해요' : '환율을 정하면 엔과 원을 한 번에 계산해요'}</small></span><b>${rate() ? '바꾸기' : '환율 정하기'}</b></button>`;
+  return `${L.length ? `${tot}<div class="st"><b>${st.length ? '이렇게 보내면 끝나요' : '서로 보낼 돈이 없어요'}</b>${st.join('')}</div>${rb}<ul>${L.map(c => `<li><button class="co" data-a="cost" data-id="${c.id}"><span><span class="nm">${esc(c.n)}</span><span class="mt">${esc(name(c.by))}님이 냄, ${c.who.length === 4 ? '4명이 같이' : esc(c.who.map(name).join(', '))}</span></span><strong>${won(c.amt, c.cur)}</strong></button></li>`).join('')}</ul><p class="lead" style="padding-top:10px">적은 걸 누르면 고치거나 지울 수 있어요.</p>` : `<p class="lead">같이 쓴 돈을 쓸 때마다 적어 두세요. 마지막에 다 합쳐서 누가 누구에게 얼마 보낼지 한 번에 나눠 줘요.</p>${rb}`}<div class="acts"><button class="btn ${L.length ? 's' : ''}" data-a="cost">쓴 돈 적기</button>${L.length ? '<button class="btn s" data-a="copym">카톡에 붙일 글 복사</button>' : ''}</div>`;
+}
+const toRate = v => { const n = parseFloat(String(v).replace(/[^\d.]/g, '')); return !n ? 0 : Math.round((n < 100 ? n * 100 : n) * 100) / 100; }; // 1엔 기준(8.3)으로 적어도 알아들어요
+function rateSheet() {
+  const c = db.costs.rate;
+  open('환율 정하기', `<form data-f="rate"><p class="lead" style="margin-top:6px">한 번 정하면 저절로 바뀌지 않아요. 환전한 환율이나 카드에 찍힌 환율을 적으면 가장 정확해요.</p><label for="x-r">100엔이 몇 원인가요?</label><div class="add"><input id="x-r" inputmode="decimal" required value="${rate() || ''}" placeholder="예: 830" autocomplete="off"><button type="button" class="btn s" data-a="getrate">최근 환율</button></div><p class="lead" id="x-m" aria-live="polite">${c ? `${esc(name(c.b))}님이 ${ago(c.ts)}에 정했어요.` : ''}</p><div class="acts"><button class="btn">이 환율로 계산</button>${c ? '<button type="button" class="btn x" data-a="rmrate">엔과 원 따로 계산</button>' : ''}</div></form>`);
+}
+async function getRate() {
+  const m = $('#x-m'); m.textContent = '환율을 가져오는 중이에요.';
+  const tries = [['https://api.frankfurter.dev/v1/latest?base=JPY&symbols=KRW', j => j.date?.slice(5).replace('-', '/').replace(/^0/, '')], ['https://open.er-api.com/v6/latest/JPY', () => '오늘']];
+  for (const [u, d] of tries) try { const j = await (await fetch(u, { signal: AbortSignal.timeout?.(6000) })).json(), n = Math.round(j.rates.KRW * 1e4) / 100; if (!(n > 100)) continue; if ($('#x-r')) { $('#x-r').value = n; $('#x-m').textContent = `${d(j) || '최근'} 시세예요. 실제 환전이나 카드 환율은 조금 달라요.`; } return; } catch { }
+  if ($('#x-m')) $('#x-m').textContent = '환율을 못 가져왔어요. 인터넷을 확인하거나 직접 적어 주세요.';
 }
 let C = null;
 function costSheet(id) {
@@ -157,7 +177,7 @@ function costSheet(id) {
 function each() { // 저장하기 전에 한 사람당 얼마인지 보여주기
   const e = $('#c-e'), amt = +($('#c-a')?.value || '').replace(/[^\d]/g, ''); if (!e) return;
   const x = amt / C.who.length, send = C.who.filter(m => m !== C.by);
-  e.textContent = !amt || !C.who.length ? '' : `한 사람당 ${won(x, C.cur)}. ${send.length ? `${send.map(name).join(', ')}님이 ${name(C.by)}님에게 보내요.` : '보낼 사람이 없어요.'}`;
+  e.textContent = !amt || !C.who.length ? '' : `한 사람당 ${won(x, C.cur)}${C.cur === 'JPY' && rate() ? `(${won(x * rate() / 100, 'KRW')})` : ''}. ${send.length ? `${send.map(name).join(', ')}님이 ${name(C.by)}님에게 보내요.` : '보낼 사람이 없어요.'}`;
 }
 
 /* 일본어 외우기: 외우면 1일, 3일, 7일 뒤에 다시 물어봐요 */
@@ -274,7 +294,7 @@ const A = {
   pull() { open('하고 싶은 것에서 넣기', `<div style="padding-top:8px">${wlist(true)}</div>`); },
   pl(v) { const p = place(v), on = !!mineOf(me, v), f = inFinal(v); open(p.k, `<p class="lead" lang="ja">${p.j}</p><p style="margin-top:12px">${p.d}</p><dl class="facts"><dt>가는 길</dt><dd>${p.s}</dd><dt>시간</dt><dd>${p.h || '가기 전에 지도에서 확인하세요'}</dd>${p.x ? `<dt>휴무</dt><dd class="off">${p.x}</dd>` : ''}${p.p ? `<dt>값</dt><dd>${p.p}</dd>` : ''}${p.n ? `<dt>챙길 것</dt><dd>${p.n}</dd>` : ''}<dt>주소</dt><dd lang="ja">${p.a}</dd></dl><div class="acts">${f ? `<span class="btn done">${date(f.d).getDate()}일 일정에 있어요</span>` : `<button class="btn" data-a="planp" data-v="${v}">일정에 넣기</button>`}<button class="btn s ${on ? 'on' : ''}" data-a="wantp" data-v="${v}" aria-pressed="${on}">${on ? '하고 싶어요 취소' : '하고 싶어요'}</button><button class="btn s" data-a="bigp" data-v="${v}">주소 크게 보기</button><a class="btn s" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.j + ' ' + p.a)}">지도 열기</a></div>`); },
   starter() { draft().forEach(x => save(newId(), x)); toast('추천 일정을 넣었어요. 마음대로 고치세요.'); },
-  copy() { copy(finalText(), '복사했어요. 카톡방에 붙여넣으세요.'); }, copym() { copy(moneyText(), '복사했어요. 카톡방에 붙여넣으세요.'); }, invite() { copy(location.origin + location.pathname + '?r=' + room, '초대 링크를 복사했어요.'); },
+  copy() { copy(finalText(), '복사했어요. 카톡방에 붙여넣으세요.'); }, rate() { rateSheet(); }, getrate() { getRate(); }, rmrate() { sheet.close(); drop('costs', 'rate', '이제 엔과 원을 따로 계산해요.'); }, copym() { copy(moneyText(), '복사했어요. 카톡방에 붙여넣으세요.'); }, invite() { copy(location.origin + location.pathname + '?r=' + room, '초대 링크를 복사했어요.'); },
   bigp(v) { const p = place(v); showBig(p.j, p.a, p.k + '. 기사님께 보여 주세요.'); },
   hotelbig() { showBig(db.meta.book.addr, '', '우리 숙소예요. 기사님께 보여 주세요.'); },
   check(_, b) { const id = cid(b.dataset.id, b.dataset.k); db.checks[id] ? del('checks', id) : put('checks', id, { b: me, ts: Date.now() }); },
@@ -306,6 +326,7 @@ document.addEventListener('submit', e => {
   if (f === 'wedit' && v('f-n')) { save(E.id, { ...E.x, n: v('f-n'), m: v('f-m') }); sheet.close(); }
   if (f === 'todo' && v('t-n')) { put('todos', newId(), { n: v('t-n'), k: $('#t-k').checked ? 'one' : 'each', b: me, ts: Date.now() }); $('#t-n').value = ''; $('#t-k').checked = false; }
   if (f === 'cost') { const amt = +v('c-a').replace(/[^\d]/g, ''); if (!v('c-n') || !amt || !C.who.length) { $('#c-w').innerHTML = `<p class="alert">${amt ? '나눌 사람을 한 명 이상 고르세요.' : '금액을 숫자로 적어 주세요.'}</p>`; return; } put('costs', C.id || newId(), { n: v('c-n'), amt, cur: C.cur, by: C.by, who: C.who, b: me, ts: db.costs[C.id]?.ts || Date.now() }); sheet.close(); }
+  if (f === 'rate') { const n = toRate(v('x-r')); if (n < 600 || n > 2000) { $('#x-m').textContent = '100엔이 몇 원인지 다시 확인해 주세요. 보통 800~1,100원쯤이에요.'; return; } put('costs', 'rate', { n: '환율', amt: n, cur: 'KRW', by: me, who: [], b: me, ts: Date.now() }); sheet.close(); toast('이 환율로 계산할게요.'); }
   if (f === 'book') { put('meta', 'book', { ...Object.fromEntries(BK.map(([k]) => [k, v('b-' + k)])), b: me, ts: Date.now() }); sheet.close(); toast('예약을 저장했어요.'); }
   if (f === 'rename' && v('r-n')) { put('members', me, { n: v('r-n'), ts: Date.now() }); sheet.close(); }
   if (f === 'join' && v('j-n')) { const m = M.find(k => !db.members[k]?.n); if (m) { put('members', m, { n: v('j-n'), ts: Date.now() }); iam(m); } }
