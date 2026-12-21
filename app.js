@@ -1,7 +1,6 @@
 import { TRIP, FIREBASE, PREVIEW } from './config.js';
 import { PLACES, CATS, STARTER, INFO, SOS, PREP, TALK, CHECKED } from './data.js';
 import { ls, db, status, start, put, del, newId } from './store.js';
-import * as gym from './gym.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -13,7 +12,7 @@ const standalone = () => matchMedia('(display-mode: standalone)').matches || nav
 const IC = {
   plan: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>', wish: '<path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.5 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
   prep: '<path d="M4 6.5l1.5 1.5L8 5.5M4 13l1.5 1.5L8 12M4 19.5L5.5 21 8 18.5M12 7h8M12 13.5h8M12 20h8"/>', talk: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5z"/><path d="M9 8.5h6M9 11.5h3"/>',
-  more: '<path d="M4 7h16M4 12h16M4 17h16"/>', go: '<path d="M9 5l7 7-7 7"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', add: '<path d="M12 5v14M5 12h14"/>', sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'
+  more: '<path d="M4 7h16M4 12h16M4 17h16"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', add: '<path d="M12 5v14M5 12h14"/>', sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'
 };
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
 
@@ -39,8 +38,7 @@ let me = ls.get(meKey) || (FIREBASE ? '' : 'm1');
 const name = m => db.members[m]?.n || '친구 ' + m.slice(1);
 const TABS = { plan: '일정', wish: '하고 싶은 것', prep: '준비', talk: '일본어', more: '더보기' };
 const h0 = location.hash.slice(1);
-const mine = () => me === 'm1'; // 내 운동은 주명으로 열었을 때만 보여요
-const S = { tab: TABS[h0] || (h0 === 'gym' && mine()) ? h0 : 'plan', day: Math.max(0, today()), sub: 'ours', cat: '', q: '', talk: 0, show: false, open: ls.get('fuk.open2', []) };
+const S = { tab: TABS[h0] ? h0 : 'plan', day: Math.max(0, today()), sub: 'ours', cat: '', q: '', talk: 0, show: false, open: ls.get('fuk.open2', []) };
 const av = ms => ms.length ? `<span class="av" role="img" aria-label="${esc(ms.map(name).join(', '))}">${ms.map(m => `<i class="${m}">${esc(name(m).slice(0, 1))}</i>`).join('')}</span>` : '<span></span>';
 
 /* 일정과 하고 싶은 것. o가 final이면 일정, m1~m4면 그 사람이 하고 싶은 것 */
@@ -71,11 +69,9 @@ const todos = () => Object.entries(db.todos).sort((a, b) => a[1].ts - b[1].ts).m
 const TALL = TALK.flatMap((g, gi) => g.l.map(x => ({ gi, x, id: x[1] })));
 
 const V = {
-  gym() { return gym.view(esc, svg); },
   plan() {
     const L = list('final'), nw = wishes().filter(g => !inFinal(g.k)).length;
-    const g = mine() && today() < 0 ? `<div class="w wide"><button class="gb" data-a="tab" data-v="gym"><span><b>${gym.wday() ? `오늘 운동: ${gym.title(gym.wday()).split(', ')[1]}` : '오늘은 운동 쉬는 날'}</b><small>이번 주 ${gym.weekDone()}/5 완료, 나만 보여요</small></span>${svg('go')}</button></div>` : '';
-    return g + daybar() + `<div class="w wide"><div class="days">${DAYS.map(i => { const l = L.filter(x => x.d === i); return `<section class="day" ${S.day === i ? '' : 'hidden'}><h2>${dl(i)} ${WD(i)}</h2>${flight(i)}<ul>${l.map(row).join('')}</ul>${l.length ? '' : '<p class="empty">아직 비어 있어요.</p>'}</section>`; }).join('')}</div>
+    return daybar() + `<div class="w wide"><div class="days">${DAYS.map(i => { const l = L.filter(x => x.d === i); return `<section class="day" ${S.day === i ? '' : 'hidden'}><h2>${dl(i)} ${WD(i)}</h2>${flight(i)}<ul>${l.map(row).join('')}</ul>${l.length ? '' : '<p class="empty">아직 비어 있어요.</p>'}</section>`; }).join('')}</div>
     <div class="acts">${L.length ? '' : '<button class="btn" data-a="starter">추천 일정으로 시작하기</button>'}<button class="btn ${L.length ? '' : 's'}" data-a="pull">하고 싶은 것에서 넣기${nw ? ` (${nw})` : ''}</button><button class="btn s" data-a="new">직접 추가</button></div>${L.length ? '<button class="link" data-a="copy">카톡에 붙일 글로 복사</button>' : ''}</div>`;
   },
   wish() {
@@ -102,7 +98,6 @@ const V = {
     const b = db.meta.book || {}, bk = BK.filter(([k]) => b[k]);
     return `<div class="w"><div class="sec" style="padding-top:0"><h2>우리 예약</h2></div><div class="book">${bk.length ? `<dl class="rows">${bk.map(([k, l]) => `<div><dt>${l}</dt><dd>${esc(b[k])}</dd></div>`).join('')}</dl>` : '<p class="lead">비행기와 숙소를 적어 두면 4명 모두 데이터 없이 볼 수 있어요.</p>'}</div>
     <div class="acts">${b.addr ? '<button class="btn s" data-a="hotelbig">숙소 주소 크게</button>' : ''}<button class="btn s" data-a="book">${bk.length ? '예약 고치기' : '예약 적기'}</button></div>
-    ${mine() ? `<button class="gb" data-a="tab" data-v="gym"><span><b>내 운동</b><small>월~금 루틴과 기록, 나만 보여요</small></span>${svg('go')}</button>` : ''}
     <div class="sec"><h2>같이 쓴 돈</h2></div>${money()}
     <div class="sec"><h2>알아둘 것</h2></div>
     ${d('sos', '긴급 연락처', `<div class="sos">${SOS.map(([t, n, s]) => `<a href="tel:${n}"><span>${t}<small>${s}</small></span><b>${tel(n)}</b></a>`).join('')}</div>`)}
@@ -211,7 +206,7 @@ function speak(t) {
 function head() {
   const n = dday();
   const sync = !FIREBASE ? '미리보기' : status.error ? '공유가 안 되고 있어요' : !navigator.onLine ? (status.pending ? `오프라인, 연결되면 ${status.pending}개 보내요` : '오프라인') : status.pending ? '보내는 중' : status.synced ? '공유 중' : '연결하는 중';
-  $('#head').innerHTML = `<div class="w ${S.tab === 'plan' ? 'wide' : ''} top"><div><h1>${S.tab === 'plan' ? '후쿠오카' : S.tab === 'talk' ? '오늘의 일본어' : S.tab === 'prep' ? '여행 준비' : S.tab === 'gym' ? '내 운동' : TABS[S.tab]}</h1><p>${S.tab === 'plan' ? `${dl(0)}~${date(LAST).getDate()}일, ` : ''}${sync}</p></div><span class="dday">${S.tab === 'gym' ? `이번 주 ${gym.weekDone()}/5` : n > 0 ? 'D-' + n : today() >= 0 ? today() + 1 + '일차' : '다녀왔어요'}</span></div>`;
+  $('#head').innerHTML = `<div class="w ${S.tab === 'plan' ? 'wide' : ''} top"><div><h1>${S.tab === 'plan' ? '후쿠오카' : S.tab === 'talk' ? '오늘의 일본어' : S.tab === 'prep' ? '여행 준비' : TABS[S.tab]}</h1><p>${S.tab === 'plan' ? `${dl(0)}~${date(LAST).getDate()}일, ` : ''}${sync}</p></div><span class="dday">${n > 0 ? 'D-' + n : today() >= 0 ? today() + 1 + '일차' : '다녀왔어요'}</span></div>`;
 }
 let tip = ls.get('fuk.tip', 0), promptEv = null;
 function notice() {
@@ -228,12 +223,11 @@ function render() {
   if (!me) return join();
   head(); notice();
   $('#nav').hidden = false;
-  $('#nav').innerHTML = Object.entries(TABS).map(([k, t]) => `<button data-a="tab" data-v="${k}" ${(S.tab === 'gym' ? 'more' : S.tab) === k ? 'aria-current="page"' : ''}>${svg(k)}${t}</button>`).join('');
+  $('#nav').innerHTML = Object.entries(TABS).map(([k, t]) => `<button data-a="tab" data-v="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${svg(k)}${t}</button>`).join('');
   const f = document.activeElement?.id; // 글을 쓰는 중에는 입력창을 다시 그리지 않아요
   if (f === 'q' && $('#plist')) $('#plist').innerHTML = plist();
   else if (f === 'w-n' && $('#wlist')) $('#wlist').innerHTML = wlist();
   else if (f === 't-n' && $('#t-n').value) return;
-  else if (S.tab === 'gym' && document.activeElement?.dataset?.g) return;
   else { const sx = [...document.querySelectorAll('#main .chips')].map(e => e.scrollLeft); $('#main').innerHTML = V[S.tab](); document.querySelectorAll('#main .chips').forEach((e, i) => e.scrollLeft = sx[i] || 0); if (f && f !== 'q' && $('#' + f)) $('#' + f).focus(); }
   if (S.tab === 'more') ready();
 }
@@ -270,11 +264,6 @@ async function copy(t, ok) {
 }
 const finalText = () => { const L = list('final'); return `후쿠오카 일정 (${dl(0)}~${date(LAST).getDate()}일)\n` + DAYS.map(i => `\n${dl(i)} ${WD(i)}\n` + (L.filter(x => x.d === i).map(x => `${x.t || '미정'} ${x.n}${x.m ? ' - ' + x.m.replace(/\n/g, ' ') : ''}`).join('\n') || '아직 없음')).join('\n'); };
 
-function gymSheet(id) {
-  const x = gym.find(id) || { n: '', s: 3, lo: 10, hi: 15 };
-  open(id ? '운동 고치기' : '운동 추가', `<form data-f="gym" data-id="${id}"><label for="y-n">운동 이름</label><input id="y-n" maxlength="30" required value="${esc(x.n)}" autocomplete="off"><div class="g3"><div><label for="y-s">세트</label><input id="y-s" inputmode="numeric" required value="${x.s}"></div><div><label for="y-lo">최소 횟수</label><input id="y-lo" inputmode="numeric" required value="${x.lo}"></div><div><label for="y-hi">최대 횟수</label><input id="y-hi" inputmode="numeric" required value="${x.hi}"></div></div><div class="acts"><button class="btn">저장</button>${id ? `<button type="button" class="btn x" data-a="gymdel" data-v="${id}">빼기</button>` : ''}</div></form>`);
-}
-
 /* 처음 들어왔을 때 */
 function gate() {
   head(); $('#nav').hidden = true; $('#notice').innerHTML = '';
@@ -293,10 +282,6 @@ function iam(m) { me = m; ls.set(meKey, m); S.tab = 'plan'; joinSig = ''; naviga
 /* 동작 */
 const A = {
   tab(v) { S.tab = v; S.show = false; try { history.replaceState(null, '', location.pathname + location.search + '#' + v); } catch { } document.activeElement?.blur(); render(); scrollTo(0, 0); },
-  gymday(v) { gym.pick(v); document.activeElement?.blur(); render(); },
-  gymset(v) { document.activeElement?.blur(); const x = gym.toggleSet(v); render(); if (x === 'need') { const i = $('#g-' + v.replace(',', '-') + '-r'); i?.focus(); toast('몇 회 했는지 적어 주세요.'); } else if (x === 'on') { $('#toast').innerHTML = ''; gym.rest(90); } else gym.rest(0); },
-  gymrun() { document.activeElement?.blur(); gym.toggleRun(); render(); }, gymrest(v) { v === '0' ? gym.rest(0) : gym.more(); },
-  gymedit(v) { gymSheet(v); }, gymadd() { gymSheet(''); }, gymdel(v) { const undo = gym.dropEx(v); sheet.close(); render(); toast('운동을 뺐어요.', '되돌리기', () => { undo(); render(); }); },
   day(v) { S.day = +v; render(); }, sub(v) { S.sub = v; render(); }, cat(v) { S.cat = v; render(); }, tcat(v) { S.talk = +v; render(); },
   new() { editor({ o: 'final', d: S.day, t: '', n: '', p: '', m: '', s: me }); $('#f-n').focus(); },
   edit(_, b) { const x = db.items[b.dataset.id]; if (x) editor(x, b.dataset.id); },
@@ -328,7 +313,7 @@ const A = {
   redo() { const old = list('final'); old.forEach(x => del('items', x.id)); const ids = draft().map(x => { const id = newId(); save(id, x); return id; }); ls.set('fuk.old', false); render(); toast('새 일정으로 바꿨어요.', '되돌리기', () => { ids.forEach(id => del('items', id)); old.forEach(({ id, ...x }) => put('items', id, x)); ls.set('fuk.old', true); render(); }); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a]?.(b.dataset.v, b); });
-document.addEventListener('input', e => { if (e.target.dataset.g) return gym.input(e.target); if (e.target.id === 'q') { S.q = e.target.value; $('#plist').innerHTML = plist(); } if (e.target.id === 'c-a') each(); if (e.target.id === 'f-t') $('#f-off').innerHTML = warnBox(place(E.x.p), E.x.d, e.target.value); });
+document.addEventListener('input', e => { if (e.target.id === 'q') { S.q = e.target.value; $('#plist').innerHTML = plist(); } if (e.target.id === 'c-a') each(); if (e.target.id === 'f-t') $('#f-off').innerHTML = warnBox(place(E.x.p), E.x.d, e.target.value); });
 document.addEventListener('toggle', e => { const d = e.target.dataset?.d; if (!d) return; S.open = e.target.open ? [...new Set([...S.open, d])] : S.open.filter(x => x !== d); ls.set('fuk.open2', S.open); }, true);
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target.dataset.f, v = id => $('#' + id).value.trim();
@@ -341,7 +326,6 @@ document.addEventListener('submit', e => {
   if (f === 'wedit' && v('f-n')) { save(E.id, { ...E.x, n: v('f-n'), m: v('f-m') }); sheet.close(); }
   if (f === 'todo' && v('t-n')) { put('todos', newId(), { n: v('t-n'), k: $('#t-k').checked ? 'one' : 'each', b: me, ts: Date.now() }); $('#t-n').value = ''; $('#t-k').checked = false; }
   if (f === 'cost') { const amt = +v('c-a').replace(/[^\d]/g, ''); if (!v('c-n') || !amt || !C.who.length) { $('#c-w').innerHTML = `<p class="alert">${amt ? '나눌 사람을 한 명 이상 고르세요.' : '금액을 숫자로 적어 주세요.'}</p>`; return; } put('costs', C.id || newId(), { n: v('c-n'), amt, cur: C.cur, by: C.by, who: C.who, b: me, ts: db.costs[C.id]?.ts || Date.now() }); sheet.close(); }
-  if (f === 'gym' && v('y-n')) { const n = (id, a, b) => Math.min(b, Math.max(a, parseInt(v(id)) || a)), lo = n('y-lo', 1, 100); gym.saveEx(e.target.dataset.id, { n: v('y-n'), s: n('y-s', 1, 8), lo, hi: Math.max(lo, n('y-hi', 1, 100)) }); sheet.close(); render(); }
   if (f === 'rate') { const n = toRate(v('x-r')); if (n < 600 || n > 2000) { $('#x-m').textContent = '100엔이 몇 원인지 다시 확인해 주세요. 보통 800~1,100원쯤이에요.'; return; } put('costs', 'rate', { n: '환율', amt: n, cur: 'KRW', by: me, who: [], b: me, ts: Date.now() }); sheet.close(); toast('이 환율로 계산할게요.'); }
   if (f === 'book') { put('meta', 'book', { ...Object.fromEntries(BK.map(([k]) => [k, v('b-' + k)])), b: me, ts: Date.now() }); sheet.close(); toast('예약을 저장했어요.'); }
   if (f === 'rename' && v('r-n')) { put('members', me, { n: v('r-n'), ts: Date.now() }); sheet.close(); }
