@@ -104,6 +104,13 @@ summary::after{content:"";position:absolute;right:6px;top:23px;width:8px;height:
 .st{background:var(--tint);border-radius:18px;padding:16px 20px;margin-top:14px;display:grid;gap:6px}.st div{display:flex;justify-content:space-between;gap:12px}.st strong{font-variant-numeric:tabular-nums}
 .ok li{display:flex;gap:12px;padding:8px 0;font-size:15px}.ok b{flex:none;width:36px}.ok .z{color:var(--red)}
 
+/* 내 운동 */
+.gb{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;background:var(--soft);border-radius:16px;padding:13px 16px;margin-bottom:12px}.gb b{display:block;font-size:16px}.gb small{font-size:14px;color:var(--sub)}.gb svg{width:20px;height:20px;flex:none;color:var(--sub)}
+.gx{padding:16px 0;border-bottom:1px solid var(--line)}.gh{display:flex;justify-content:space-between;align-items:center;gap:12px}.gh h3{font-size:18px;font-weight:700;letter-spacing:-.015em}.gh button{color:var(--sub);font-size:14px;min-height:44px;padding-left:12px}
+.gs{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,1fr) 44px;gap:10px;align-items:center;margin-top:8px}.gs>span{color:var(--sub);font-weight:600}.gs label{white-space:nowrap;margin:0;display:flex;align-items:center;gap:6px;font-weight:400;font-size:15px;color:var(--sub)}.gs input{flex:1;width:0;text-align:center;font-weight:600;color:var(--ink);padding:8px;min-height:46px}.gs input::placeholder{font-weight:400;opacity:.65}.gs.ok input{background:var(--soft)}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#rest{position:fixed;left:16px;right:16px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:7;display:grid;justify-items:center;pointer-events:none}#rest div{pointer-events:auto;width:100%;max-width:560px;background:var(--ink);color:var(--bg);border-radius:16px;padding:6px 16px;display:flex;align-items:center;gap:14px}#rest b{flex:1;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}#rest button{font-weight:600;font-size:15px}
+
 /* 아래 메뉴 */
 #nav{position:fixed;inset:auto 0 0;z-index:6;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
 #nav button{flex:1;max-width:128px;min-height:62px;font-size:13px;font-weight:600;color:var(--sub);display:grid;justify-items:center;align-content:center;gap:3px;letter-spacing:-.02em}
